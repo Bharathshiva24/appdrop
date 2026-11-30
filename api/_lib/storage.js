@@ -55,8 +55,16 @@ export class MemoryKV {
 
 let memory;
 export function storageFromEnv(env) {
-  const url = env.KV_REST_API_URL || env.UPSTASH_REDIS_REST_URL;
-  const token = env.KV_REST_API_TOKEN || env.UPSTASH_REDIS_REST_TOKEN;
+  let url = env.KV_REST_API_URL || env.UPSTASH_REDIS_REST_URL;
+  let token = env.KV_REST_API_TOKEN || env.UPSTASH_REDIS_REST_TOKEN;
+  if (!url || !token) {
+    // Vercel lets you pick any prefix when connecting a database (e.g. STORAGE_REST_API_URL).
+    const key = Object.keys(env).find((k) => k.endsWith('_REST_API_URL') && env[k.replace(/_URL$/, '_TOKEN')]);
+    if (key) {
+      url = env[key];
+      token = env[key.replace(/_URL$/, '_TOKEN')];
+    }
+  }
   if (url && token) return new RedisKV(url, token);
   console.warn('No Redis configured (KV_REST_API_URL / KV_REST_API_TOKEN). Using in-memory storage: links will be lost.');
   return (memory ??= new MemoryKV());
