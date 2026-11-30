@@ -1,6 +1,6 @@
 // Vercel entry point. Every URL is rewritten here (see vercel.json) and handed to the app.
-import app from '../src/worker.js';
-import { storageFromEnv } from '../src/storage.js';
+import app from './_lib/worker.js';
+import { storageFromEnv } from './_lib/storage.js';
 
 const env = {
   LINKS: storageFromEnv(process.env),

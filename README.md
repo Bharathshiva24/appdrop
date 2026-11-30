@@ -33,8 +33,8 @@ Without Redis connected, the app still runs, but links are kept in memory and di
 
 ```
 api/index.js       Vercel function: every URL is routed here (vercel.json)
-src/worker.js      The app: pages, link API, iOS profile, Android manifest, icons
-src/storage.js     Upstash Redis storage (REST, no dependencies) + in-memory fallback
+api/_lib/worker.js      The app: pages, link API, iOS profile, Android manifest, icons
+api/_lib/storage.js     Upstash Redis storage (REST, no dependencies) + in-memory fallback
 test/              npm test: end-to-end checks with a fake website and fake Redis
 ```
 

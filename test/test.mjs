@@ -1,5 +1,5 @@
 // End-to-end test: runs the Worker in Node with an in-memory KV and a fake target website.
-import worker from '../src/worker.js';
+import worker from '../api/_lib/worker.js';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
