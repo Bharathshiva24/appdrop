@@ -41,8 +41,6 @@ r = await GET(new Request(viaRewrite(path), { headers }));
 assert.equal(r.status, 200);
 r = await GET(new Request(viaRewrite(path + 'icon.png'), { headers }));
 assert.equal(r.headers.get('content-type'), 'image/png');
-r = await GET(new Request(viaRewrite(path + 'install.mobileconfig'), { headers }));
-assert.match(await r.text(), /com\.apple\.webClip\.managed/);
 r = await GET(new Request(viaRewrite(path + 'manifest.webmanifest'), { headers }));
 assert.equal((await r.json()).start_url, path + 'launch');
 

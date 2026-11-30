@@ -5,7 +5,6 @@ import { storageFromEnv } from './_lib/storage.js';
 const env = {
   LINKS: storageFromEnv(process.env),
   APP_NAME: process.env.APP_NAME || 'AppDrop',
-  PROFILE_SIGNED: process.env.PROFILE_SIGNED || 'false',
   SAFE_BROWSING_KEY: process.env.SAFE_BROWSING_KEY || '',
 };
 

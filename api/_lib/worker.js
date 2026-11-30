@@ -1,13 +1,13 @@
 /**
  * AppDrop — paste a website URL, get a shareable "install as app" link.
  *
- *   iOS      → the link serves a configuration profile with a full-screen Web Clip
- *              that opens the real website directly.
+ *   iOS      → the link guides Share → Add to Home Screen on the real website
+ *              (Apple offers no install API to websites).
  *   Android  → the link is an installable mini web-app (dynamic manifest) that
  *   Desktop    launches the real website.
  *
  * Cloudflare Worker, no dependencies. Storage: one KV namespace bound as LINKS.
- * Optional env vars: APP_NAME, SAFE_BROWSING_KEY, PROFILE_SIGNED ("true" once you sign profiles).
+ * Optional env vars: APP_NAME, SAFE_BROWSING_KEY.
  */
 
 import { BRAND_ASSETS, LOGO_SVG } from './brand.js';
@@ -69,8 +69,6 @@ async function route(request, env) {
         });
       case '/launch':
         return html(launchPage(link), 200, { 'Cache-Control': 'no-store' });
-      case '/install.mobileconfig':
-        return profileResponse(env, link, url, brand);
     }
   }
   return html(notFoundPage(brand), 404);
@@ -109,8 +107,6 @@ async function createLink(request, env, reqUrl) {
     name,
     themeColor: meta.themeColor || colorFor(target.hostname),
     icon: meta.icon ? { width: meta.icon.width, height: meta.icon.height, source: meta.icon.source } : null,
-    profileUuid: crypto.randomUUID().toUpperCase(),
-    clipUuid: crypto.randomUUID().toUpperCase(),
     createdAt: new Date().toISOString(),
   };
 
@@ -395,74 +391,6 @@ self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', (e) => e.respondWith(fetch(e.request)));
 `;
 
-// ───────────────────────────── iOS: configuration profile ─────────────────────────────
-
-async function profileResponse(env, link, reqUrl, brand) {
-  const icon = await iconBytes(env, link);
-  const prefix = reqUrl.hostname.split('.').reverse().join('.').replace(/[^a-zA-Z0-9.-]/g, '');
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>PayloadContent</key>
-  <array>
-    <dict>
-      <key>FullScreen</key>
-      <true/>
-      <key>Icon</key>
-      <data>${toBase64(icon)}</data>
-      <key>IgnoreManifestScope</key>
-      <true/>
-      <key>IsRemovable</key>
-      <true/>
-      <key>Label</key>
-      <string>${xmlEscape(link.name)}</string>
-      <key>Precomposed</key>
-      <true/>
-      <key>URL</key>
-      <string>${xmlEscape(link.url)}</string>
-      <key>PayloadDescription</key>
-      <string>Adds ${xmlEscape(link.name)} to your Home Screen.</string>
-      <key>PayloadDisplayName</key>
-      <string>${xmlEscape(link.name)}</string>
-      <key>PayloadIdentifier</key>
-      <string>${prefix}.webclip.${link.slug}</string>
-      <key>PayloadType</key>
-      <string>com.apple.webClip.managed</string>
-      <key>PayloadUUID</key>
-      <string>${link.clipUuid}</string>
-      <key>PayloadVersion</key>
-      <integer>1</integer>
-    </dict>
-  </array>
-  <key>PayloadDescription</key>
-  <string>Installs ${xmlEscape(link.name)} (${xmlEscape(link.host)}) as an app on your Home Screen. It only adds an icon — it doesn’t change any settings.</string>
-  <key>PayloadDisplayName</key>
-  <string>${xmlEscape(link.name)}</string>
-  <key>PayloadIdentifier</key>
-  <string>${prefix}.profile.${link.slug}</string>
-  <key>PayloadOrganization</key>
-  <string>${xmlEscape(brand)}</string>
-  <key>PayloadRemovalDisallowed</key>
-  <false/>
-  <key>PayloadType</key>
-  <string>Configuration</string>
-  <key>PayloadUUID</key>
-  <string>${link.profileUuid}</string>
-  <key>PayloadVersion</key>
-  <integer>1</integer>
-</dict>
-</plist>
-`;
-  return new Response(xml, {
-    headers: {
-      'Content-Type': 'application/x-apple-aspen-config',
-      'Content-Disposition': `inline; filename="${link.slug}.mobileconfig"`,
-      'Cache-Control': 'no-store',
-    },
-  });
-}
-
 // ───────────────────────────── Icons ─────────────────────────────
 
 async function iconBytes(env, link) {
@@ -621,11 +549,6 @@ function hexToRgb(hex) {
 
 // ───────────────────────────── Helpers ─────────────────────────────
 
-function toBase64(bytes) {
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(bin).replace(/(.{68})/g, '$1\n      ');
-}
 const xmlEscape = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]);
 const esc = xmlEscape;
@@ -911,11 +834,10 @@ $('share').addEventListener('click', async () => {
 }
 
 function installPage(brand, link, env, origin) {
-  const signed = env.PROFILE_SIGNED === 'true';
   const name = esc(link.name);
   const host = esc(link.host);
   const title = `Install ${link.name} as an app`;
-  const desc = `Add ${link.name} (${link.host}) to your Home Screen as an app in a few taps.`;
+  const desc = `Add ${link.name} (${link.host}) to your Home Screen as an app.`;
   const pageUrl = `${origin}/a/${link.slug}/`;
   const head = `
 <link rel="manifest" href="manifest.webmanifest">
@@ -938,6 +860,9 @@ function installPage(brand, link, env, origin) {
 <meta name="twitter:image" content="${esc(origin)}/og.png">
 <meta name="robots" content="noindex">`;
 
+  const shareIcon =
+    '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px"><path d="M12 3v12M7 8l5-5 5 5M5 12v8h14v-8"/></svg>';
+
   return shell(
     `Install ${link.name}`,
     `${nav(brand, `<a class="btn btn-secondary btn-sm" href="/">Create your own</a>`)}
@@ -948,63 +873,42 @@ function installPage(brand, link, env, origin) {
       <div style="min-width:0"><div class="name">${name}</div><div class="badge">${ICON.lock}Opens ${host}</div></div>
     </div>
     <div style="max-width:560px;margin-top:32px" class="stack">
+      <span class="eyebrow" id="device">Detecting your device…</span>
 
-      <!-- iPhone / iPad (Safari) -->
+      <!-- One-click install: Chrome / Edge / Samsung Internet on Android, Windows, macOS -->
+      <section id="oneclick" class="hidden stack">
+        <button class="btn btn-primary btn-block" id="install-btn" style="height:52px;font-size:16px">Install ${name}</button>
+        <p class="small muted" style="margin:8px 0 0">Your browser will ask you to confirm. That's it.</p>
+      </section>
+
+      <!-- iPhone / iPad (any browser on iOS 16.4+) -->
       <section id="ios" class="hidden stack">
-        <a class="btn btn-primary btn-block" id="ios-install" href="install.mobileconfig">Install on iPhone</a>
         <div class="card">
           <ol class="steps">
-            <li><div>Tap <b>Install on iPhone</b>, then tap <kbd>Allow</kbd>.</div></li>
-            <li><div>Open the <b>Settings</b> app and tap <b>Profile Downloaded</b> near the top.</div></li>
-            <li><div>Tap <kbd>Install</kbd> in the top-right corner, enter your passcode, then tap <kbd>Install</kbd> again.</div></li>
-            <li><div>Open <b>${name}</b> from your Home Screen and sign in once. It will remember you.</div></li>
+            <li><div>Tap <b>Open ${name}</b> below.</div></li>
+            <li><div>Tap <b>Share</b> ${shareIcon}<span id="ios-share-hint" class="muted"> (on iOS 26, tap <b>⋯</b> first)</span>.</div></li>
+            <li><div>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</div></li>
           </ol>
         </div>
-        ${
-          signed
-            ? ''
-            : `<div class="notice">iOS may show “Not Verified” on the profile. This only means the profile hasn't been signed with a certificate yet. It just adds a Home Screen icon for ${host}.</div>`
-        }
-        <details><summary>Prefer the Share menu?</summary>
-          <div class="card" style="margin-top:12px"><ol class="steps">
-            <li><div>Open <a href="${esc(link.url)}">${host}</a> in Safari.</div></li>
-            <li><div>Tap the <b>Share</b> button, then <b>Add to Home Screen</b>.</div></li>
-            <li><div>Make sure <b>Open as Web App</b> is on, then tap <kbd>Add</kbd>.</div></li>
-          </ol></div>
-        </details>
+        <a class="btn btn-primary btn-block" style="height:52px;font-size:16px" href="${esc(link.url)}">Open ${name} <span class="arrow">→</span></a>
+        <p class="small muted" style="margin:8px 0 0">Adding the real site keeps your existing login. Apple doesn't let websites install apps directly, so this is the fastest way on iPhone.</p>
       </section>
 
-      <!-- iOS but not Safari -->
-      <section id="ios-other" class="hidden stack">
-        <div class="notice">To install on iPhone, open this page in <b>Safari</b>. Other browsers can't install apps on iOS.</div>
-        <button class="btn btn-primary btn-block" data-copy>Copy link to open in Safari</button>
-      </section>
-
-      <!-- In-app browsers (Instagram, WhatsApp, etc.) -->
+      <!-- Opened inside Instagram, WhatsApp, Facebook, etc. -->
       <section id="inapp" class="hidden stack">
-        <div class="notice">This page is open inside another app. Tap <b>⋯</b> or <b>⋮</b> and choose <b>Open in browser</b> (Safari on iPhone, Chrome on Android) to install.</div>
-        <button class="btn btn-primary btn-block" data-copy>Copy link</button>
+        <div class="notice">This app's built-in browser can't install apps. Open the link in your phone's browser to continue.</div>
+        <a class="btn btn-primary btn-block" id="escape-btn" style="height:52px;font-size:16px" href="#">Open in browser</a>
+        <button class="btn btn-secondary btn-block" data-copy>Copy link</button>
       </section>
 
-      <!-- Android & desktop -->
-      <section id="pwa" class="hidden stack">
-        <button class="btn btn-primary btn-block" id="pwa-install" disabled>Preparing install…</button>
-        <div id="pwa-manual" class="card hidden">
-          <ol class="steps" id="steps-android">
-            <li><div>Tap the <b>⋮</b> menu in the top-right corner of Chrome.</div></li>
-            <li><div>Tap <b>Add to Home screen</b> (or <b>Install app</b>), then <kbd>Install</kbd>.</div></li>
-            <li><div>Open <b>${name}</b> from your Home Screen and sign in once.</div></li>
-          </ol>
-          <ol class="steps hidden" id="steps-desktop">
-            <li><div><b>Chrome or Edge:</b> click the install icon at the right end of the address bar, or open the menu and choose <b>Cast, save and share → Install page as app</b>.</div></li>
-            <li><div><b>Safari on Mac:</b> choose <b>File → Add to Dock</b>.</div></li>
-            <li><div>Open <b>${name}</b> from your apps and sign in once.</div></li>
-          </ol>
-        </div>
-        <div id="pwa-done" class="success hidden">Installed. Open <b>${name}</b> from your Home Screen or app list.</div>
+      <!-- Browsers without an install prompt, or when the prompt doesn't appear -->
+      <section id="manual" class="hidden stack">
+        <div class="card"><ol class="steps" id="manual-steps"></ol></div>
       </section>
 
-      <a class="btn btn-secondary btn-block" href="${esc(link.url)}" rel="noopener">Open website without installing</a>
+      <div id="done" class="success hidden">${name} is installed. Open it from your Home Screen or apps and sign in once.</div>
+
+      <a class="btn btn-secondary btn-block" id="open-site" href="${esc(link.url)}" rel="noopener">Open website without installing</a>
     </div>
   </section>
 
@@ -1013,31 +917,46 @@ function installPage(brand, link, env, origin) {
       <p class="label-caps">Install on your phone</p>
       <div class="qr">
         <img src="https://api.qrserver.com/v1/create-qr-code/?size=264x264&margin=0&data=${encodeURIComponent(pageUrl)}" alt="QR code for this page">
-        <div class="small muted">Scan with your phone's camera to open this page and install ${name} on iPhone or Android.</div>
+        <div class="small muted">Scan with your phone's camera. The page detects your phone and shows the quickest way to install ${name}.</div>
       </div>
     </div>
     <p class="label-caps">About this app</p>
     <div class="features" style="margin-top:0">
       <div class="feature"><span class="ic">${ICON.lock}</span><div><b>Opens ${host}</b><span class="muted small">The app loads the real website. Your password goes only to ${host}.</span></div></div>
       <div class="feature"><span class="ic">${ICON.key}</span><div><b>Stays signed in</b><span class="muted small">Sign in once inside the app and it remembers you.</span></div></div>
-      <div class="feature"><span class="ic">${ICON.bolt}</span><div><b>Easy to remove</b><span class="muted small">Delete it from your Home Screen like any other app.</span></div></div>
+      <div class="feature"><span class="ic">${ICON.bolt}</span><div><b>Nothing to download</b><span class="muted small">No app store, no files, no settings. Remove it like any other app.</span></div></div>
     </div>
   </aside>
 </main>
 ${footer(brand, `This install link opens ${host}. ${esc(brand)} isn't affiliated with ${host}.`)}
 <script>
 (function () {
-  var launch = 'launch';
+  var NAME = ${jsString(link.name)};
   var ua = navigator.userAgent;
   var standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-  if (standalone) { location.replace(launch); return; }
+  if (standalone) { location.replace('launch'); return; }
 
   var $ = function (id) { return document.getElementById(id); };
   var show = function (id) { $(id).classList.remove('hidden'); };
+  var hide = function (id) { $(id).classList.add('hidden'); };
+  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+
+  // ── Detect OS and browser ──
   var isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   var isAndroid = /Android/i.test(ua);
-  var inApp = /FBAN|FBAV|Instagram|Line\\/|WhatsApp|Snapchat|Twitter|LinkedInApp|MicroMessenger|GSA\\//i.test(ua);
-  var iosOtherBrowser = /CriOS|FxiOS|EdgiOS|OPiOS|YaBrowser|DuckDuckGo/i.test(ua);
+  var isWin = /Windows/i.test(ua);
+  var isMac = /Macintosh/i.test(ua) && !isIOS;
+  var inApp = /FBAN|FBAV|FB_IAB|Instagram|Line\\/|WhatsApp|Snapchat|Twitter|LinkedInApp|MicroMessenger|GSA\\/|; wv\\)/i.test(ua);
+  var browser =
+    /SamsungBrowser/i.test(ua) ? 'Samsung Internet' :
+    /EdgA?\\/|EdgiOS/i.test(ua) ? 'Edge' :
+    /OPR\\/|OPiOS/i.test(ua) ? 'Opera' :
+    /Firefox|FxiOS/i.test(ua) ? 'Firefox' :
+    /CriOS|Chrome/i.test(ua) ? 'Chrome' :
+    /Safari/i.test(ua) ? 'Safari' : 'your browser';
+  var os = isIOS ? (/iPad/.test(ua) || navigator.maxTouchPoints > 1 && !/iPhone/.test(ua) ? 'iPad' : 'iPhone') :
+    isAndroid ? 'Android' : isWin ? 'Windows' : isMac ? 'Mac' : 'Desktop';
+  $('device').textContent = os + ' · ' + (inApp ? 'in-app browser' : browser);
 
   document.querySelectorAll('[data-copy]').forEach(function (b) {
     b.addEventListener('click', function () {
@@ -1046,34 +965,69 @@ ${footer(brand, `This install link opens ${host}. ${esc(brand)} isn't affiliated
     });
   });
 
-  if (inApp) { show('inapp'); return; }
-  if (isIOS) { show(iosOtherBrowser ? 'ios-other' : 'ios'); return; }
+  function manual(steps) {
+    $('manual-steps').innerHTML = steps.map(function (s) { return '<li><div>' + s + '</div></li>'; }).join('');
+    show('manual');
+  }
 
-  show('pwa');
-  if (!isAndroid) { $('steps-android').classList.add('hidden'); $('steps-desktop').classList.remove('hidden'); }
+  // ── In-app browsers: jump straight to the real browser ──
+  if (inApp) {
+    show('inapp');
+    var btn = $('escape-btn');
+    if (isAndroid) {
+      btn.textContent = 'Open in Chrome';
+      btn.href = 'intent://' + location.host + location.pathname + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(location.href) + ';end';
+    } else if (isIOS) {
+      btn.textContent = 'Open in Safari';
+      btn.href = 'x-safari-' + location.href;
+    } else {
+      btn.href = location.href; btn.target = '_blank';
+    }
+    return;
+  }
+
+  // ── iPhone / iPad: Add to Home Screen from the real site ──
+  if (isIOS) {
+    show('ios');
+    hide('open-site');
+    if (browser !== 'Safari') {
+      $('ios-share-hint').innerHTML = ' (in the address bar)';
+    }
+    return;
+  }
+
+  // ── Android & desktop: one-click install prompt ──
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { scope: './' }).catch(function () {});
 
   var deferred = null;
-  var btn = $('pwa-install');
+  var installBtn = $('install-btn');
   window.addEventListener('beforeinstallprompt', function (e) {
     e.preventDefault();
     deferred = e;
-    btn.disabled = false;
-    btn.textContent = 'Install app';
-    $('pwa-manual').classList.add('hidden');
+    hide('manual');
+    show('oneclick');
   });
-  btn.addEventListener('click', function () {
+  installBtn.addEventListener('click', function () {
     if (!deferred) return;
     deferred.prompt();
     deferred.userChoice.then(function (c) {
-      if (c.outcome === 'accepted') { btn.classList.add('hidden'); show('pwa-done'); }
+      if (c.outcome === 'accepted') { hide('oneclick'); show('done'); }
       deferred = null;
     });
   });
-  window.addEventListener('appinstalled', function () { btn.classList.add('hidden'); show('pwa-done'); });
+  window.addEventListener('appinstalled', function () { hide('oneclick'); hide('manual'); show('done'); });
+
+  // If the browser doesn't offer a prompt, show the shortest manual path for it.
   setTimeout(function () {
-    if (!deferred) { btn.classList.add('hidden'); show('pwa-manual'); }
-  }, 2500);
+    if (deferred) return;
+    var n = '<b>' + esc(NAME) + '</b>';
+    if (isAndroid && browser === 'Firefox') manual(['Tap the <b>⋮</b> menu.', 'Tap <b>Add to Home screen</b>, then <b>Add</b>.']);
+    else if (isAndroid && browser === 'Samsung Internet') manual(['Tap the <b>☰</b> menu.', 'Tap <b>Add page to</b> → <b>Home screen</b>, then <b>Add</b>.']);
+    else if (isAndroid) manual(['Tap the <b>⋮</b> menu in the top-right corner.', 'Tap <b>Add to Home screen</b> → <b>Install</b>.', 'If ' + n + ' is already installed, open it from your Home Screen.']);
+    else if (isMac && browser === 'Safari') manual(['In the menu bar, choose <b>File → Add to Dock</b>.', 'Click <b>Add</b>.']);
+    else if (browser === 'Firefox') manual(['Firefox on desktop can\\'t install apps.', 'Open this link in <b>Chrome</b> or <b>Edge</b> to install ' + n + ' with one click.']);
+    else manual(['Click the install icon at the right end of the address bar.', 'Or open the browser menu and choose <b>Install ' + n + '</b>.', 'If ' + n + ' is already installed, open it from your apps.']);
+  }, 3000);
 })();
 </script>`,
     head

@@ -93,7 +93,8 @@ assert.equal(r.status, 301);
 r = await call(base);
 assert.equal(r.status, 200);
 const page = await r.text();
-assert.ok(page.includes('rel="manifest"') && page.includes('Install on iPhone') && page.includes('Opens admin.posterflix.test'));
+assert.ok(page.includes('rel="manifest"') && page.includes('id="oneclick"') && page.includes('href="https://admin.posterflix.test/"'));
+assert.ok(!page.includes('mobileconfig'));
 writeFileSync(new URL('install.html', OUT), page);
 
 // 5. Manifest
@@ -116,11 +117,9 @@ r = await call(base + 'launch');
 const launch = await r.text();
 assert.ok(launch.includes('location.replace("https://admin.posterflix.test/")'));
 
-// 8. iOS profile
+// 8. No iOS profile any more
 r = await call(base + 'install.mobileconfig');
-assert.equal(r.headers.get('content-type'), 'application/x-apple-aspen-config');
-const profile = await r.text();
-writeFileSync(new URL('profile.mobileconfig', OUT), profile);
+assert.equal(r.status, 404);
 
 // 9. Unreachable site → generated icon + hostname name
 r = await post({ url: 'https://down.example.com/login', name: '' });
@@ -136,8 +135,6 @@ writeFileSync(new URL('generated-icon.png', OUT), gen);
 r = await call(b64 + 'manifest.webmanifest');
 const mf2 = await r.json();
 assert.equal(mf2.icons[0].src, 'icon-512.png');
-r = await call(b64 + 'install.mobileconfig');
-writeFileSync(new URL('profile-fallback.mobileconfig', OUT), await r.text());
 r = await call(b64);
 writeFileSync(new URL('install-fallback.html', OUT), await r.text());
 

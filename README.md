@@ -4,9 +4,12 @@
 
 | Device | What the app link does | Taps |
 |---|---|---|
-| iPhone / iPad (Safari) | Downloads a configuration profile with a full-screen **Web Clip** that opens the real website | ~4 |
-| Android (Chrome, Edge, Samsung Internet) | Installs a small web app with the site's name and icon, which opens the real website | 1–2 |
-| Windows / Mac (Chrome, Edge) | Same as Android | 1–2 |
+| iPhone / iPad (Safari, Chrome, Edge) | Opens the real website and shows **Share → Add to Home Screen**. Apple offers websites no install API, so this is the minimum. The saved app keeps the user's existing login | 3 |
+| Android (Chrome, Edge, Samsung Internet) | One **Install** button, then the browser's confirmation. Installs a web app with the site's name and icon that opens the real website | 2 |
+| Windows / Mac (Chrome, Edge) | Same as Android | 2 |
+| Instagram, WhatsApp and other in-app browsers | One button reopens the link in Chrome (Android) or Safari (iOS) | 1 |
+
+No files, configuration profiles or Settings changes are involved on any device.
 
 The installed app keeps its own cookies, so users sign in once and stay signed in.
 
@@ -26,14 +29,13 @@ Without Redis connected, the app still runs, but links are kept in memory and di
 | Name | Purpose |
 |---|---|
 | `APP_NAME` | Brand name shown on the pages (default `AppDrop`) |
-| `PROFILE_SIGNED` | Set to `true` once iOS profiles are signed (hides the "Not Verified" note) |
 | `SAFE_BROWSING_KEY` | Google Safe Browsing API key, used to block known phishing and malware URLs |
 
 ## Project layout
 
 ```
 api/index.js       Vercel function: every URL is routed here (vercel.json)
-api/_lib/worker.js      The app: pages, link API, iOS profile, Android manifest, icons
+api/_lib/worker.js      The app: pages, link API, device detection, web app manifest, icons
 api/_lib/storage.js     Upstash Redis storage (REST, no dependencies) + in-memory fallback
 test/              npm test: end-to-end checks with a fake website and fake Redis
 ```
@@ -41,13 +43,12 @@ test/              npm test: end-to-end checks with a fake website and fake Redi
 ## How it works
 
 - `POST /api/links` fetches the site and reads its name, theme color and best **PNG** icon (apple-touch-icon, then manifest icons, then favicon). If none is found, it generates a lettered icon. The link is saved in Redis.
-- `/a/<slug>/` is the install page. It detects the device and shows the right flow. Users who open it inside Instagram or WhatsApp are told to open it in their browser.
-- `/a/<slug>/install.mobileconfig` is the iOS profile (`com.apple.webClip.managed`, `FullScreen`, `IgnoreManifestScope`).
+- `/a/<slug>/` is the install page. It detects the OS and browser and shows only the quickest flow for that device.
 - `/a/<slug>/manifest.webmanifest` + `sw.js` make the page installable on Android and desktop. The app starts at `/launch`, which forwards to the real site.
 
 ## Known limits of this prototype
 
-- **iOS profiles aren't signed yet,** so iOS shows "Not Verified". To fix this, sign each profile (PKCS#7) with a code-signing certificate, then set `PROFILE_SIGNED=true`.
+- **iOS can't be one-click.** Apple doesn't let websites trigger installation, so iPhone users tap Share → Add to Home Screen → Add.
 - **On Android and desktop, Chrome shows a thin URL bar** inside the installed app, because the real site is on a different domain from the install link. This is a browser rule.
 - **Some sign-in methods don't work inside installed web apps,** e.g. "Sign in with Google" popups on some sites.
 - **Abuse protection is basic.** It blocks local and private addresses and checks Safe Browsing if a key is set. Before a public launch, add rate limiting, brand-name blocking and a way to report and disable links.
