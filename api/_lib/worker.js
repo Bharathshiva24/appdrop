@@ -10,6 +10,8 @@
  * Optional env vars: APP_NAME, SAFE_BROWSING_KEY, PROFILE_SIGNED ("true" once you sign profiles).
  */
 
+import { BRAND_ASSETS, LOGO_SVG } from './brand.js';
+
 const DEFAULT_BRAND = 'AppDrop';
 const FETCH_HEADERS = {
   'User-Agent':
@@ -36,7 +38,12 @@ async function route(request, env) {
   const path = url.pathname;
   const brand = env.APP_NAME || DEFAULT_BRAND;
 
-  if (path === '/' && request.method === 'GET') return html(homePage(brand));
+  const asset = BRAND_ASSETS[path];
+  if (asset && request.method === 'GET') {
+    const bytes = Uint8Array.from(atob(asset.data), (c) => c.charCodeAt(0));
+    return new Response(bytes, { headers: { 'Content-Type': asset.type, 'Cache-Control': 'public, max-age=86400' } });
+  }
+  if (path === '/' && request.method === 'GET') return html(homePage(brand, url.origin));
   if (path === '/api/links' && request.method === 'POST') return createLink(request, env, url);
 
   const m = path.match(/^\/a\/([a-z0-9-]{3,48})(\/.*)?$/);
@@ -49,7 +56,7 @@ async function route(request, env) {
 
     switch (rest) {
       case '/':
-        return html(installPage(brand, link, env), 200, { 'Cache-Control': 'no-store' });
+        return html(installPage(brand, link, env, url.origin), 200, { 'Cache-Control': 'no-store' });
       case '/manifest.webmanifest':
         return manifestResponse(link);
       case '/icon.png':
@@ -646,43 +653,92 @@ function json(data, status = 200) {
 
 const BASE_CSS = `
 *{box-sizing:border-box}
-:root{--bg:#f5f5f7;--card:#fff;--ink:#111114;--muted:#6b6b76;--line:#e6e6ea;--accent:#3b5bfd;--accent-ink:#fff;--ok:#12805c;--warn:#a15c00;--radius:20px}
-@media (prefers-color-scheme:dark){:root{--bg:#0d0d10;--card:#17171c;--ink:#f2f2f5;--muted:#9a9aa6;--line:#2a2a33;--accent:#6d84ff;--ok:#3ccf98;--warn:#f0a340}}
-html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif;-webkit-font-smoothing:antialiased}
+:root{
+  --bg:#f6f7f9;--surface:#fff;--ink:#101828;--ink-2:#344054;--muted:#667085;--line:#e4e7ec;
+  --accent:#2563eb;--accent-hover:#1d4ed8;--accent-soft:#eff4ff;--accent-ink:#fff;
+  --ok-bg:#ecfdf3;--ok:#067647;--warn-bg:#fffaeb;--warn:#93370d;--err:#d92d20;--r:4px;
+  --pad-x:clamp(20px,5vw,80px)
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0b0d12;--surface:#11141b;--ink:#f2f4f7;--ink-2:#d0d5dd;--muted:#98a2b3;--line:#252a35;
+  --accent:#3b82f6;--accent-hover:#60a5fa;--accent-soft:#14203a;--ok-bg:#0b2a1b;--ok:#47cd89;--warn-bg:#2a1f0a;--warn:#fec84b;--err:#f97066}}
+html,body{height:100%}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);
+  font:15px/1.55 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
 a{color:var(--accent)}
-.wrap{max-width:560px;margin:0 auto;padding:28px 18px 60px}
-.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:-.01em}
-.brand i{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,var(--accent),#9b5cff);display:inline-block}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
-h1{font-size:34px;line-height:1.1;letter-spacing:-.03em;margin:28px 0 10px}
-h2{font-size:18px;margin:0 0 12px}
-p.lead{color:var(--muted);margin:0 0 22px;font-size:17px}
-label{display:block;font-size:14px;font-weight:600;margin:0 0 6px}
-input{width:100%;font:inherit;padding:14px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);outline:none}
-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
-.field{margin-bottom:14px}
-.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;font:inherit;font-weight:650;padding:15px 18px;border-radius:14px;border:0;background:var(--accent);color:var(--accent-ink);text-decoration:none;cursor:pointer}
+.nav{height:64px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 var(--pad-x);
+  background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;letter-spacing:-.01em;color:var(--ink);text-decoration:none}
+.logo svg{width:28px;height:28px;display:block}
+.nav-links{display:flex;align-items:center;gap:24px;font-size:14px}
+.nav-links a{color:var(--muted);text-decoration:none;font-weight:500}.nav-links a:hover{color:var(--ink)}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr)}
+.pane{padding:clamp(32px,6vw,88px) var(--pad-x)}
+.pane.alt{background:var(--surface);border-left:1px solid var(--line)}
+@media (max-width:900px){main{grid-template-columns:1fr}.pane.alt{border-left:0;border-top:1px solid var(--line)}.hide-sm{display:none!important}}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--accent);background:var(--accent-soft);padding:4px 10px;border-radius:var(--r)}
+h1{font-size:clamp(34px,4.6vw,58px);line-height:1.05;letter-spacing:-.035em;margin:18px 0 16px;font-weight:800;max-width:15ch}
+h2{font-size:20px;line-height:1.3;letter-spacing:-.015em;margin:0 0 6px;font-weight:700}
+.lead{font-size:18px;color:var(--muted);max-width:52ch;margin:0 0 32px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:24px}
+.stack>*+*{margin-top:16px}
+label{display:block;font-size:14px;font-weight:600;color:var(--ink-2);margin:0 0 6px}
+.opt{font-weight:400;color:var(--muted)}
+input{width:100%;height:46px;font:inherit;font-size:15px;padding:0 14px;border-radius:var(--r);border:1px solid var(--line);
+  background:var(--surface);color:var(--ink);outline:none;transition:border-color .15s,box-shadow .15s}
+input:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent)}
+input[readonly]{background:var(--bg);color:var(--ink-2)}
+.hint{font-size:13px;color:var(--muted);margin-top:6px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:46px;padding:0 20px;font:inherit;font-size:15px;font-weight:600;
+  border-radius:var(--r);border:1px solid transparent;cursor:pointer;text-decoration:none;transition:background .15s,border-color .15s;white-space:nowrap}
+.btn-primary{background:var(--accent);color:var(--accent-ink)}.btn-primary:hover{background:var(--accent-hover)}
+.btn-secondary{background:var(--surface);color:var(--ink);border-color:var(--line)}.btn-secondary:hover{border-color:var(--muted)}
+.btn-block{width:100%}.btn-sm{height:36px;padding:0 14px;font-size:14px}
 .btn[disabled]{opacity:.55;cursor:default}
-.btn.secondary{background:transparent;color:var(--ink);border:1px solid var(--line)}
 .row{display:flex;gap:10px}.row>*{flex:1}
+.err{color:var(--err);font-size:14px;margin-top:10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-2);border:1px solid var(--line);border-radius:var(--r);padding:4px 10px;background:var(--surface)}
+.chip svg{width:14px;height:14px}
+.label-caps{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 16px}
+ol.steps{list-style:none;padding:0;margin:0;counter-reset:s}
+ol.steps li{counter-increment:s;display:flex;gap:14px;padding:14px 0;border-top:1px solid var(--line)}
+ol.steps li:first-child{border-top:0;padding-top:0}
+ol.steps li::before{content:counter(s);flex:none;width:28px;height:28px;border-radius:var(--r);background:var(--accent-soft);color:var(--accent);
+  display:grid;place-items:center;font-size:13px;font-weight:700}
+ol.steps b{color:var(--ink)}
 .muted{color:var(--muted)}.small{font-size:13.5px}
-.err{color:#d33;font-size:14px;margin-top:10px;min-height:1px}
+.features{display:grid;grid-template-columns:1fr;gap:18px;margin-top:40px}
+.feature{display:flex;gap:14px}
+.feature .ic{flex:none;width:36px;height:36px;border-radius:var(--r);border:1px solid var(--line);display:grid;place-items:center;color:var(--accent)}
+.feature .ic svg{width:18px;height:18px}
+.feature b{display:block;font-size:15px}
 .app{display:flex;align-items:center;gap:16px}
-.app img{width:72px;height:72px;border-radius:17px;box-shadow:0 2px 10px rgba(0,0,0,.12);flex:none;background:var(--line)}
-.app .name{font-size:21px;font-weight:700;letter-spacing:-.02em;line-height:1.2}
-.pill{display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--muted);background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:3px 10px;margin-top:6px}
-ol.steps{list-style:none;padding:0;margin:18px 0 0;counter-reset:s}
-ol.steps li{counter-increment:s;display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
-ol.steps li:first-child{border-top:0}
-ol.steps li::before{content:counter(s);flex:none;width:26px;height:26px;border-radius:50%;background:var(--bg);border:1px solid var(--line);display:grid;place-items:center;font-size:13px;font-weight:700}
-.note{font-size:14px;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--warn) 12%,transparent);color:var(--ink);margin-top:14px}
-.success{font-size:15px;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--ok) 14%,transparent);margin-top:14px}
+.app img{width:64px;height:64px;border-radius:var(--r);flex:none;background:var(--line);border:1px solid var(--line)}
+.app .name{font-size:22px;font-weight:700;letter-spacing:-.02em;line-height:1.2;word-break:break-word}
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-2);background:var(--bg);border:1px solid var(--line);border-radius:var(--r);padding:2px 8px;margin-top:6px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge svg{width:12px;height:12px;flex:none}
+.notice{font-size:14px;padding:12px 14px;border-radius:var(--r);background:var(--warn-bg);color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 20%,transparent)}
+.success{font-size:14.5px;padding:12px 14px;border-radius:var(--r);background:var(--ok-bg);color:var(--ok);border:1px solid color-mix(in srgb,var(--ok) 25%,transparent)}
+.qr{display:flex;gap:18px;align-items:center}
+.qr img{width:132px;height:132px;background:#fff;padding:8px;border:1px solid var(--line);border-radius:var(--r);flex:none}
 .hidden{display:none!important}
-.gap{height:14px}
-details{margin-top:16px;font-size:14.5px}summary{cursor:pointer;color:var(--muted)}
-kbd{font:inherit;font-weight:650;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:0 6px}
-footer{margin-top:26px;text-align:center;font-size:12.5px;color:var(--muted)}
+details{font-size:14.5px}summary{cursor:pointer;color:var(--muted);font-weight:500}
+kbd{font:inherit;font-weight:600;background:var(--bg);border:1px solid var(--line);border-radius:var(--r);padding:0 6px}
+footer{flex:none;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px;padding:18px var(--pad-x);background:var(--surface);
+  border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+footer a{color:var(--muted)}
 `;
+
+const ICON = {
+  lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="5" y="11" width="14" height="10"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+  apple: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.4 12.6c0-2.4 2-3.6 2.1-3.7-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9s-1.9-.9-3.2-.8c-1.6 0-3.2 1-4 2.4-1.7 3-.4 7.4 1.2 9.8.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.2-.8s1.9.8 3.2.8c1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8 0 0-2.6-1-2.6-3.9zM14 5.3c.7-.8 1.1-1.9 1-3-.9 0-2.1.6-2.8 1.4-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.5 2.8-1.3z"/></svg>',
+  android: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.6 9.5 19.4 6.4a.4.4 0 0 0-.7-.4l-1.8 3.1A11 11 0 0 0 12 8a11 11 0 0 0-4.9 1.1L5.3 6a.4.4 0 0 0-.7.4l1.8 3.1A10 10 0 0 0 1.5 17h21a10 10 0 0 0-4.9-7.5zM7 14.3a1 1 0 1 1 0-2 1 1 0 0 1 0 2zm10 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg>',
+  desktop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12"/><path d="M8 20h8M12 16v4"/></svg>',
+  code: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m8 8-4 4 4 4M16 8l4 4-4 4"/></svg>',
+  key: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/></svg>',
+  bolt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
+};
 
 function shell(title, body, head = '') {
   return `<!doctype html>
@@ -695,64 +751,105 @@ ${head}
 </head><body>${body}</body></html>`;
 }
 
-function homePage(brand) {
+function brandHead(origin, title, description, extra = '') {
+  return `
+<meta name="description" content="${esc(description)}">
+<meta name="theme-color" content="#2563eb">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AppDrop">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(description)}">
+<meta property="og:image" content="${esc(origin)}/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${esc(title)}">
+<meta name="twitter:description" content="${esc(description)}">
+<meta name="twitter:image" content="${esc(origin)}/og.png">${extra}`;
+}
+
+function nav(brand, right = '') {
+  return `<header class="nav"><a class="logo" href="/">${LOGO_SVG}${esc(brand)}</a><nav class="nav-links">${right}</nav></header>`;
+}
+function footer(brand, text) {
+  return `<footer><span>© ${new Date().getFullYear()} ${esc(brand)}</span><span>${text}</span></footer>`;
+}
+
+function homePage(brand, origin) {
+  const title = `${brand}: turn any website into an app`;
+  const desc = 'Paste a website link and get a shareable install link. Add any site to iPhone, Android or desktop as an app, no code needed.';
   return shell(
-    `${brand} — turn any website into an app`,
-    `<div class="wrap">
-  <div class="brand"><i></i>${esc(brand)}</div>
-  <h1>Turn any website into an app.</h1>
-  <p class="lead">Paste a link and get a shareable install link. Anyone who opens it can add the site to their iPhone, Android or computer as an app, with sign-in kept.</p>
+    title,
+    `${nav(brand, `<a href="#how" class="hide-sm">How it works</a><a href="#why" class="hide-sm">Why ${esc(brand)}</a>`)}
+<main>
+  <section class="pane">
+    <span class="eyebrow">No code · No app store</span>
+    <h1>Turn any website into an app.</h1>
+    <p class="lead">Paste a link and get a shareable install link. Anyone who opens it can add the site to their iPhone, Android phone or computer as an app, and stay signed in.</p>
 
-  <form id="form" class="card" autocomplete="off">
-    <div class="field">
-      <label for="url">Website address</label>
-      <input id="url" name="url" type="text" inputmode="url" placeholder="https://admin.yoursite.com" required autofocus>
-    </div>
-    <div class="field">
-      <label for="name">App name <span class="muted" style="font-weight:400">(optional)</span></label>
-      <input id="name" name="name" type="text" maxlength="40" placeholder="Detected automatically">
-    </div>
-    <button class="btn" id="go" type="submit">Create app link</button>
-    <div class="err" id="err" role="alert"></div>
-  </form>
+    <form id="form" class="card stack" autocomplete="off" style="max-width:600px">
+      <div>
+        <label for="url">Website address</label>
+        <input id="url" name="url" type="text" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://admin.yoursite.com" required autofocus>
+      </div>
+      <div>
+        <label for="name">App name <span class="opt">(optional)</span></label>
+        <input id="name" name="name" type="text" maxlength="40" placeholder="Detected from the website">
+      </div>
+      <button class="btn btn-primary btn-block" id="go" type="submit">Create app link</button>
+      <div class="err hidden" id="err" role="alert"></div>
+    </form>
 
-  <div id="result" class="card hidden" style="margin-top:16px">
-    <div class="app">
-      <img id="r-icon" alt="">
-      <div><div class="name" id="r-name"></div><div class="pill" id="r-host"></div></div>
+    <div class="chips">
+      <span class="chip">${ICON.apple}iPhone &amp; iPad</span>
+      <span class="chip">${ICON.android}Android</span>
+      <span class="chip">${ICON.desktop}Windows &amp; Mac</span>
     </div>
-    <div class="gap"></div>
-    <label for="r-link">Your app link</label>
-    <input id="r-link" readonly>
-    <div class="gap"></div>
-    <div class="row">
-      <button class="btn" id="copy" type="button">Copy link</button>
-      <button class="btn secondary" id="share" type="button">Share</button>
-    </div>
-    <div class="gap"></div>
-    <a class="btn secondary" id="open" target="_blank" rel="noopener">Open install page</a>
-    <div id="r-warn" class="note hidden"></div>
-    <div style="text-align:center;margin-top:18px">
-      <img id="qr" width="180" height="180" alt="QR code for the app link" style="border-radius:12px;background:#fff;padding:8px">
-      <div class="small muted">On a computer? Scan this with your phone.</div>
-    </div>
-  </div>
+  </section>
 
-  <div class="card" style="margin-top:16px">
-    <h2>How it works</h2>
+  <aside class="pane alt">
+    <div id="result" class="card stack hidden" style="margin-bottom:40px">
+      <p class="label-caps" style="margin:0">Your app link is ready</p>
+      <div class="app">
+        <img id="r-icon" alt="">
+        <div style="min-width:0"><div class="name" id="r-name"></div><div class="badge">${ICON.lock}<span id="r-host"></span></div></div>
+      </div>
+      <input id="r-link" readonly aria-label="App link">
+      <div class="row">
+        <button class="btn btn-primary" id="copy" type="button">Copy link</button>
+        <button class="btn btn-secondary" id="share" type="button">Share</button>
+        <a class="btn btn-secondary" id="open" target="_blank" rel="noopener">Open</a>
+      </div>
+      <div id="r-warn" class="notice hidden"></div>
+      <div class="qr hide-sm">
+        <img id="qr" alt="QR code for the app link">
+        <div class="small muted">Scan with your phone's camera to open the install page.</div>
+      </div>
+    </div>
+
+    <p class="label-caps" id="how">How it works</p>
     <ol class="steps">
-      <li><div><b>Paste a website.</b> <span class="muted">We fetch its name and icon. The website doesn't need any changes.</span></div></li>
+      <li><div><b>Paste a website.</b> <span class="muted">We read its name and icon automatically. The website doesn't need any changes.</span></div></li>
       <li><div><b>Share the app link.</b> <span class="muted">Send it to yourself, your team or your customers.</span></div></li>
-      <li><div><b>Open and install.</b> <span class="muted">The link walks iPhone, Android and desktop users through installing in a few taps.</span></div></li>
+      <li><div><b>Open and install.</b> <span class="muted">The link guides iPhone, Android and desktop users through installing in a few taps.</span></div></li>
     </ol>
-  </div>
-  <footer>${esc(brand)} doesn't see or store anyone's login. The installed app opens the real website directly.</footer>
-</div>
+
+    <div class="features" id="why">
+      <div class="feature"><span class="ic">${ICON.code}</span><div><b>No development</b><span class="muted small">Works with existing websites. Nothing to build or submit to an app store.</span></div></div>
+      <div class="feature"><span class="ic">${ICON.key}</span><div><b>Sign-in kept</b><span class="muted small">The app opens the real website, so users log in once and stay logged in.</span></div></div>
+      <div class="feature"><span class="ic">${ICON.bolt}</span><div><b>Full-screen experience</b><span class="muted small">Launches from the Home Screen without browser bars, like a native app.</span></div></div>
+    </div>
+  </aside>
+</main>
+${footer(brand, `${esc(brand)} never sees your passwords. Installed apps open the real website directly.`)}
 <script>
 const $ = (id) => document.getElementById(id);
 $('form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  $('err').textContent = '';
+  $('err').classList.add('hidden');
   $('go').disabled = true; $('go').textContent = 'Creating…';
   try {
     const res = await fetch('/api/links', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -764,116 +861,146 @@ $('form').addEventListener('submit', async (e) => {
     $('r-host').textContent = 'Opens ' + data.host;
     $('r-link').value = data.appLink;
     $('open').href = data.appLink;
-    $('qr').src = 'https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=0&data=' + encodeURIComponent(data.appLink);
+    $('qr').src = 'https://api.qrserver.com/v1/create-qr-code/?size=264x264&margin=0&data=' + encodeURIComponent(data.appLink);
     const w = $('r-warn');
     if (data.warnings && data.warnings.length) { w.textContent = data.warnings.join(' '); w.classList.remove('hidden'); } else w.classList.add('hidden');
     $('result').classList.remove('hidden');
     $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (err) {
-    $('err').textContent = err.message;
+    $('err').textContent = err.message; $('err').classList.remove('hidden');
   } finally {
     $('go').disabled = false; $('go').textContent = 'Create app link';
   }
 });
 $('copy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText($('r-link').value); } catch { $('r-link').select(); document.execCommand('copy'); }
-  $('copy').textContent = 'Copied ✓'; setTimeout(() => $('copy').textContent = 'Copy link', 1600);
+  $('copy').textContent = 'Copied'; setTimeout(() => $('copy').textContent = 'Copy link', 1600);
 });
 $('share').addEventListener('click', async () => {
   const url = $('r-link').value;
   if (navigator.share) { try { await navigator.share({ title: $('r-name').textContent, text: 'Install ' + $('r-name').textContent + ' as an app', url }); } catch {} }
   else { $('copy').click(); }
 });
-</script>`
+</script>`,
+    brandHead(origin, title, desc, `\n<meta property="og:url" content="${esc(origin)}/">`)
   );
 }
 
-function installPage(brand, link, env) {
+function installPage(brand, link, env, origin) {
   const signed = env.PROFILE_SIGNED === 'true';
   const name = esc(link.name);
   const host = esc(link.host);
+  const title = `Install ${link.name} as an app`;
+  const desc = `Add ${link.name} (${link.host}) to your Home Screen as an app in a few taps.`;
+  const pageUrl = `${origin}/a/${link.slug}/`;
   const head = `
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="${esc(link.themeColor)}">
-<link rel="apple-touch-icon" href="icon.png">
+<meta name="description" content="${esc(desc)}">
 <link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
 <meta name="apple-mobile-web-app-title" content="${name}">
-<meta property="og:title" content="Install ${name}">
-<meta property="og:description" content="Add ${name} to your Home Screen as an app.">
-<meta property="og:image" content="icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="${esc(brand)}">
+<meta property="og:url" content="${esc(pageUrl)}">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(desc)}">
+<meta property="og:image" content="${esc(origin)}/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${esc(title)}">
+<meta name="twitter:description" content="${esc(desc)}">
+<meta name="twitter:image" content="${esc(origin)}/og.png">
 <meta name="robots" content="noindex">`;
 
   return shell(
     `Install ${link.name}`,
-    `<div class="wrap">
-  <div class="card">
+    `${nav(brand, `<a class="btn btn-secondary btn-sm" href="/">Create your own</a>`)}
+<main>
+  <section class="pane">
     <div class="app">
       <img src="icon.png" alt="">
-      <div><div class="name">${name}</div><div class="pill">🔒 Opens ${host}</div></div>
+      <div style="min-width:0"><div class="name">${name}</div><div class="badge">${ICON.lock}Opens ${host}</div></div>
     </div>
+    <div style="max-width:560px;margin-top:32px" class="stack">
 
-    <!-- iPhone / iPad (Safari) -->
-    <section id="ios" class="hidden">
-      <div class="gap"></div>
-      <a class="btn" id="ios-install" href="install.mobileconfig">Install on iPhone</a>
-      <ol class="steps">
-        <li><div>Tap <b>Install on iPhone</b>, then tap <kbd>Allow</kbd>.</div></li>
-        <li><div>Open the <b>Settings</b> app and tap <b>Profile Downloaded</b> near the top.</div></li>
-        <li><div>Tap <kbd>Install</kbd> in the top-right corner, enter your passcode, then tap <kbd>Install</kbd> again.</div></li>
-        <li><div>Open <b>${name}</b> from your Home Screen and sign in once. It will remember you.</div></li>
-      </ol>
-      ${
-        signed
-          ? ''
-          : `<div class="note small">iOS may show “Not Verified” on the profile. This only means the profile hasn't been signed with a certificate yet. It just adds a Home Screen icon for ${host}.</div>`
-      }
-      <details><summary>Prefer the Share menu?</summary>
-        <ol class="steps">
-          <li><div>Open <a href="${esc(link.url)}">${host}</a> in Safari.</div></li>
-          <li><div>Tap the <b>Share</b> button, then <b>Add to Home Screen</b>.</div></li>
-          <li><div>Make sure <b>Open as Web App</b> is on, then tap <kbd>Add</kbd>.</div></li>
-        </ol>
-      </details>
-    </section>
+      <!-- iPhone / iPad (Safari) -->
+      <section id="ios" class="hidden stack">
+        <a class="btn btn-primary btn-block" id="ios-install" href="install.mobileconfig">Install on iPhone</a>
+        <div class="card">
+          <ol class="steps">
+            <li><div>Tap <b>Install on iPhone</b>, then tap <kbd>Allow</kbd>.</div></li>
+            <li><div>Open the <b>Settings</b> app and tap <b>Profile Downloaded</b> near the top.</div></li>
+            <li><div>Tap <kbd>Install</kbd> in the top-right corner, enter your passcode, then tap <kbd>Install</kbd> again.</div></li>
+            <li><div>Open <b>${name}</b> from your Home Screen and sign in once. It will remember you.</div></li>
+          </ol>
+        </div>
+        ${
+          signed
+            ? ''
+            : `<div class="notice">iOS may show “Not Verified” on the profile. This only means the profile hasn't been signed with a certificate yet. It just adds a Home Screen icon for ${host}.</div>`
+        }
+        <details><summary>Prefer the Share menu?</summary>
+          <div class="card" style="margin-top:12px"><ol class="steps">
+            <li><div>Open <a href="${esc(link.url)}">${host}</a> in Safari.</div></li>
+            <li><div>Tap the <b>Share</b> button, then <b>Add to Home Screen</b>.</div></li>
+            <li><div>Make sure <b>Open as Web App</b> is on, then tap <kbd>Add</kbd>.</div></li>
+          </ol></div>
+        </details>
+      </section>
 
-    <!-- iOS but not Safari -->
-    <section id="ios-other" class="hidden">
-      <div class="note">To install on iPhone, open this page in <b>Safari</b>. Other browsers can't install apps on iOS.</div>
-      <div class="gap"></div>
-      <button class="btn" data-copy>Copy link to open in Safari</button>
-    </section>
+      <!-- iOS but not Safari -->
+      <section id="ios-other" class="hidden stack">
+        <div class="notice">To install on iPhone, open this page in <b>Safari</b>. Other browsers can't install apps on iOS.</div>
+        <button class="btn btn-primary btn-block" data-copy>Copy link to open in Safari</button>
+      </section>
 
-    <!-- In-app browsers (Instagram, WhatsApp, etc.) -->
-    <section id="inapp" class="hidden">
-      <div class="note">This page is open inside another app. Tap <b>⋯</b> or <b>⋮</b> and choose <b>Open in browser</b> (Safari on iPhone, Chrome on Android) to install.</div>
-      <div class="gap"></div>
-      <button class="btn" data-copy>Copy link</button>
-    </section>
+      <!-- In-app browsers (Instagram, WhatsApp, etc.) -->
+      <section id="inapp" class="hidden stack">
+        <div class="notice">This page is open inside another app. Tap <b>⋯</b> or <b>⋮</b> and choose <b>Open in browser</b> (Safari on iPhone, Chrome on Android) to install.</div>
+        <button class="btn btn-primary btn-block" data-copy>Copy link</button>
+      </section>
 
-    <!-- Android & desktop -->
-    <section id="pwa" class="hidden">
-      <div class="gap"></div>
-      <button class="btn" id="pwa-install" disabled>Preparing install…</button>
-      <div id="pwa-manual" class="hidden">
-        <ol class="steps" id="steps-android">
-          <li><div>Tap the <b>⋮</b> menu in the top-right corner of Chrome.</div></li>
-          <li><div>Tap <b>Add to Home screen</b> (or <b>Install app</b>), then <kbd>Install</kbd>.</div></li>
-          <li><div>Open <b>${name}</b> from your Home Screen and sign in once.</div></li>
-        </ol>
-        <ol class="steps hidden" id="steps-desktop">
-          <li><div><b>Chrome or Edge:</b> click the install icon at the right end of the address bar, or open the menu and choose <b>Cast, save and share → Install page as app</b>.</div></li>
-          <li><div><b>Safari on Mac:</b> choose <b>File → Add to Dock</b>.</div></li>
-          <li><div>Open <b>${name}</b> from your apps and sign in once.</div></li>
-        </ol>
+      <!-- Android & desktop -->
+      <section id="pwa" class="hidden stack">
+        <button class="btn btn-primary btn-block" id="pwa-install" disabled>Preparing install…</button>
+        <div id="pwa-manual" class="card hidden">
+          <ol class="steps" id="steps-android">
+            <li><div>Tap the <b>⋮</b> menu in the top-right corner of Chrome.</div></li>
+            <li><div>Tap <b>Add to Home screen</b> (or <b>Install app</b>), then <kbd>Install</kbd>.</div></li>
+            <li><div>Open <b>${name}</b> from your Home Screen and sign in once.</div></li>
+          </ol>
+          <ol class="steps hidden" id="steps-desktop">
+            <li><div><b>Chrome or Edge:</b> click the install icon at the right end of the address bar, or open the menu and choose <b>Cast, save and share → Install page as app</b>.</div></li>
+            <li><div><b>Safari on Mac:</b> choose <b>File → Add to Dock</b>.</div></li>
+            <li><div>Open <b>${name}</b> from your apps and sign in once.</div></li>
+          </ol>
+        </div>
+        <div id="pwa-done" class="success hidden">Installed. Open <b>${name}</b> from your Home Screen or app list.</div>
+      </section>
+
+      <a class="btn btn-secondary btn-block" href="${esc(link.url)}" rel="noopener">Open website without installing</a>
+    </div>
+  </section>
+
+  <aside class="pane alt">
+    <div class="hide-sm" style="margin-bottom:40px">
+      <p class="label-caps">Install on your phone</p>
+      <div class="qr">
+        <img src="https://api.qrserver.com/v1/create-qr-code/?size=264x264&margin=0&data=${encodeURIComponent(pageUrl)}" alt="QR code for this page">
+        <div class="small muted">Scan with your phone's camera to open this page and install ${name} on iPhone or Android.</div>
       </div>
-      <div id="pwa-done" class="success hidden">Installed. Open <b>${name}</b> from your Home Screen or app list.</div>
-    </section>
-
-    <div class="gap"></div>
-    <a class="btn secondary" href="${esc(link.url)}" rel="noopener">Open website without installing</a>
-  </div>
-  <footer>This install link opens <b>${host}</b>. ${esc(brand)} isn't affiliated with ${host}. · <a href="/">Make your own</a></footer>
-</div>
+    </div>
+    <p class="label-caps">About this app</p>
+    <div class="features" style="margin-top:0">
+      <div class="feature"><span class="ic">${ICON.lock}</span><div><b>Opens ${host}</b><span class="muted small">The app loads the real website. Your password goes only to ${host}.</span></div></div>
+      <div class="feature"><span class="ic">${ICON.key}</span><div><b>Stays signed in</b><span class="muted small">Sign in once inside the app and it remembers you.</span></div></div>
+      <div class="feature"><span class="ic">${ICON.bolt}</span><div><b>Easy to remove</b><span class="muted small">Delete it from your Home Screen like any other app.</span></div></div>
+    </div>
+  </aside>
+</main>
+${footer(brand, `This install link opens ${host}. ${esc(brand)} isn't affiliated with ${host}.`)}
 <script>
 (function () {
   var launch = 'launch';
@@ -890,7 +1017,7 @@ function installPage(brand, link, env) {
 
   document.querySelectorAll('[data-copy]').forEach(function (b) {
     b.addEventListener('click', function () {
-      var done = function () { b.textContent = 'Copied ✓'; };
+      var done = function () { b.textContent = 'Copied'; };
       if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(done, done); else done();
     });
   });
@@ -898,7 +1025,6 @@ function installPage(brand, link, env) {
   if (inApp) { show('inapp'); return; }
   if (isIOS) { show(iosOtherBrowser ? 'ios-other' : 'ios'); return; }
 
-  // Android + desktop: installable web app
   show('pwa');
   if (!isAndroid) { $('steps-android').classList.add('hidden'); $('steps-desktop').classList.remove('hidden'); }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { scope: './' }).catch(function () {});
@@ -933,8 +1059,8 @@ function installPage(brand, link, env) {
 function launchPage(link) {
   return shell(
     link.name,
-    `<div style="min-height:100vh;display:grid;place-items:center;text-align:center">
-  <div><img src="icon.png" width="88" height="88" style="border-radius:20px" alt=""><div class="muted" style="margin-top:12px">Opening ${esc(link.name)}…</div>
+    `<div style="flex:1;display:grid;place-items:center;text-align:center">
+  <div><img src="icon.png" width="80" height="80" style="border-radius:4px" alt=""><div class="muted" style="margin-top:14px">Opening ${esc(link.name)}…</div>
   <noscript><a href="${esc(link.url)}">Continue</a></noscript></div>
 </div>
 <script>location.replace(${jsString(link.url)});</script>`,
@@ -945,7 +1071,14 @@ function launchPage(link) {
 function notFoundPage(brand) {
   return shell(
     'Link not found',
-    `<div class="wrap"><div class="brand"><i></i>${esc(brand)}</div><h1>This app link doesn't exist.</h1>
-<p class="lead">It may have been typed wrong or removed.</p><a class="btn" href="/">Create an app link</a></div>`
+    `${nav(brand)}
+<main style="grid-template-columns:1fr"><section class="pane">
+  <span class="eyebrow">404</span>
+  <h1>This app link doesn't exist.</h1>
+  <p class="lead">It may have been typed wrong or removed.</p>
+  <a class="btn btn-primary" href="/">Create an app link</a>
+</section></main>
+${footer(brand, '')}`,
+    `<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/favicon.svg" type="image/svg+xml">`
   );
 }
