@@ -153,3 +153,11 @@ r = await call('/a/nothing-here/');
 assert.equal(r.status, 404);
 
 console.log('\nAll checks passed ✓');
+
+// 12. Swapped fields are fixed automatically
+r = await post({ url: 'fullyfilmy', name: 'https://down.example.com/' });
+assert.equal(r.status, 201);
+const s = await r.json();
+assert.equal(s.url, 'https://down.example.com/');
+assert.equal(s.name, 'fullyfilmy');
+console.log('Swapped-field check passed ✓');

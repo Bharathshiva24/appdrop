@@ -79,6 +79,10 @@ async function createLink(request, env, reqUrl) {
     return json({ error: 'Invalid request.' }, 400);
   }
 
+  // Forgive swapped fields: website typed into "App name" and a name typed into "Website address".
+  if (body && !normalizeUrl(body.url) && normalizeUrl(body.name) && /[./]/.test(body.name || '')) {
+    [body.url, body.name] = [body.name, /\./.test(body.url || '') ? '' : body.url];
+  }
   const target = normalizeUrl(body && body.url);
   if (!target) return json({ error: 'Enter a valid website address, like https://example.com' }, 400);
   if (isBlockedHost(target.hostname) || target.hostname === reqUrl.hostname)
