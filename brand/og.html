@@ -1,21 +1,30 @@
 <!doctype html><html><head><style>
+@font-face{font-family:Geist;src:url(Geist-Regular.woff2);font-weight:400}
+@font-face{font-family:Geist;src:url(Geist-Medium.woff2);font-weight:500}
+@font-face{font-family:Geist;src:url(Geist-SemiBold.woff2);font-weight:600}
+@font-face{font-family:Geist;src:url(Geist-Bold.woff2);font-weight:700}
+@font-face{font-family:GeistMono;src:url(GeistMono-Regular.woff2)}
 *{margin:0;box-sizing:border-box}
-body{width:1200px;height:630px;font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#fff;color:#101828;display:flex}
-.left{flex:1;padding:72px 0 64px 80px;display:flex;flex-direction:column}
-.brand{display:flex;align-items:center;gap:16px;font-size:30px;font-weight:700;letter-spacing:-.01em}
-.brand img{width:52px;height:52px}
-h1{font-size:70px;line-height:1.04;letter-spacing:-.035em;margin-top:auto;font-weight:800}
-p{font-size:28px;color:#475467;margin-top:22px;line-height:1.35}
-.url{margin-top:auto;font-size:22px;color:#2563EB;font-weight:600}
-.right{width:380px;background:#2563EB;display:flex;align-items:center;justify-content:center;position:relative}
-.grid{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.08) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.08) 1px,transparent 1px);background-size:38px 38px}
-.phone{position:relative;width:210px;height:400px;background:#fff;border-radius:4px;padding:26px 22px;display:grid;grid-template-columns:repeat(3,1fr);gap:18px;align-content:start;box-shadow:0 20px 50px rgba(0,0,0,.25)}
-.phone i{display:block;aspect-ratio:1;background:#E4E7EC;border-radius:4px}
-.phone i.on{background:url(icon.svg) center/cover;outline:3px solid #101828;outline-offset:3px}
-</style></head><body>
-<div class="left"><div class="brand"><img src="icon.svg">AppDrop</div>
+body{width:1200px;height:630px;font-family:Geist,sans-serif;background:#000;color:#ededed;position:relative;overflow:hidden}
+.grid{position:absolute;inset:0;background-image:linear-gradient(#1a1a1a 1px,transparent 1px),linear-gradient(90deg,#1a1a1a 1px,transparent 1px);background-size:60px 60px;background-position:-1px -1px}
+.fade{position:absolute;inset:0;background:radial-gradient(ellipse 70% 80% at 30% 45%,transparent 0%,#000 75%)}
+.wrap{position:relative;height:100%;display:flex;padding:72px 80px}
+.left{flex:1;display:flex;flex-direction:column}
+.brand{display:flex;align-items:center;gap:14px;font-size:30px;font-weight:600;letter-spacing:-.03em;color:#fff}
+.brand svg{width:44px;height:44px}
+h1{font-size:76px;line-height:1;letter-spacing:-.055em;margin-top:auto;font-weight:600;color:#fff}
+p{font-size:28px;color:#a1a1a1;margin-top:24px;line-height:1.35;letter-spacing:-.01em}
+.url{margin-top:auto;font-family:GeistMono;font-size:20px;color:#a1a1a1}
+.right{width:300px;display:flex;align-items:center;justify-content:flex-end}
+.phone{width:240px;height:440px;border:1px solid #333;background:#0a0a0a;border-radius:4px;padding:28px 24px;display:grid;grid-template-columns:repeat(3,1fr);gap:20px;align-content:start}
+.phone i{display:block;aspect-ratio:1;background:#1f1f1f;border-radius:4px}
+.phone i.on{background:#fff;display:grid;place-items:center}
+.phone i.on svg{width:70%;height:70%}
+</style></head><body><div class="grid"></div><div class="fade"></div>
+<div class="wrap"><div class="left">
+<div class="brand"><svg viewBox="0 0 512 512"><rect width="512" height="512" fill="#fff"/><g fill="none" stroke="#000" stroke-width="44"><path d="M256 96V280"/><path d="M172 206L256 290L340 206" stroke-linecap="square"/><path d="M128 300V400H384V300" stroke-linecap="square"/></g></svg>AppDrop</div>
 <h1>Turn any website<br>into an app.</h1>
-<p>Paste a link, share it, and install it on<br>iPhone, Android and desktop. No code.</p>
+<p>Paste a link, share it, install it on iPhone,<br>Android and desktop. No code.</p>
 <div class="url">appdrop-4all.vercel.app</div></div>
-<div class="right"><div class="grid"></div><div class="phone"><i></i><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
-</body></html>
+<div class="right"><div class="phone"><i></i><i></i><i></i><i></i><i class="on"><svg viewBox="0 0 512 512"><g fill="none" stroke="#000" stroke-width="48"><path d="M256 96V280"/><path d="M172 206L256 290L340 206" stroke-linecap="square"/><path d="M128 300V400H384V300" stroke-linecap="square"/></g></svg></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+</div></body></html>
